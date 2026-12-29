@@ -174,22 +174,41 @@
       pointer-events: none;
     }
 
+    /* Animação do painel de versões */
     .version-list {
       max-height: 0;
       overflow: hidden;
       opacity: 0;
+      transform: translateY(-6px);
       border-left: 1px solid transparent;
-      transition: max-height .25s ease, opacity .2s ease, margin .2s ease;
+      transition:
+        max-height .32s cubic-bezier(.2, .8, .2, 1),
+        opacity .26s ease,
+        transform .28s cubic-bezier(.2, .8, .2, 1),
+        margin .26s ease,
+        border-color .26s ease;
     }
 
     .version-list.open {
       max-height: 230px;
       overflow-y: auto;
       opacity: 1;
+      transform: translateY(0);
       margin-top: 8px;
       border-left-color: #454545;
       scrollbar-width: thin;
       scrollbar-color: #555 transparent;
+    }
+
+    @keyframes versionFadeIn {
+      from {
+        opacity: 0;
+        transform: translateX(-8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
     }
 
     .version-option {
@@ -207,13 +226,20 @@
       text-decoration: none;
       overflow-wrap: anywhere;
       cursor: pointer;
-      transition: background .15s ease, color .15s ease;
+      opacity: 0;
+      transform: translateX(-8px);
+      transition: background .15s ease, color .15s ease, padding-left .15s ease;
+    }
+
+    .version-list.open .version-option {
+      animation: versionFadeIn .28s cubic-bezier(.2, .8, .2, 1) forwards;
     }
 
     .version-option:hover,
     .version-option:focus-visible {
       background: rgba(255,255,255,.065);
       color: #fff;
+      padding-left: 15px;
       outline: none;
     }
 
@@ -222,6 +248,11 @@
       color: #858585;
       font-size: 11px;
       line-height: 1.5;
+      opacity: 0;
+    }
+
+    .version-list.open .version-status {
+      animation: versionFadeIn .24s ease forwards;
     }
 
     .empty-state {
@@ -337,11 +368,32 @@
       return status;
     }
 
+    function applyStagger(panel) {
+      const options = panel.querySelectorAll('.version-option');
+      options.forEach((option, index) => {
+        option.style.animation = 'none';
+        option.style.animationDelay = `${Math.min(index * 45, 450)}ms`;
+        void option.offsetWidth; // reinicia a animação
+        option.style.animation = '';
+      });
+    }
+
+    function closePanel(panel) {
+      panel.classList.remove('open');
+      setTimeout(() => {
+        if (!panel.classList.contains('open')) {
+          panel.hidden = true;
+        }
+      }, 280);
+    }
+
     async function loadVersions(item, panel) {
       panel.replaceChildren(makeStatus('Buscando versões...'));
       try {
         const repo = githubRepo(item.github || item.link);
+        const fragment = document.createDocumentFragment();
         let found = false;
+
         const addVersion = (label, url, filename) => {
           const link = document.createElement('a');
           link.className = 'version-option';
@@ -349,7 +401,7 @@
           link.href = url;
           if (filename) link.setAttribute('download', filename);
           link.rel = 'noopener noreferrer';
-          panel.appendChild(link);
+          fragment.appendChild(link);
           found = true;
         };
 
@@ -382,7 +434,12 @@
           addVersion(item.filename || 'Download', item.download, item.filename);
         }
 
-        if (!found) panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
+        if (!found) {
+          panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
+        } else {
+          panel.replaceChildren(fragment);
+          applyStagger(panel);
+        }
       } catch (error) {
         panel.replaceChildren(makeStatus('Não foi possível carregar as versões. Tente novamente.'));
         console.error(error);
@@ -469,16 +526,26 @@
           }
 
           banner.addEventListener('click', async () => {
-            const opening = panel.hidden;
-            document.querySelectorAll('.version-list').forEach(other => {
-              other.hidden = true;
-              other.classList.remove('open');
+            const opening = !panel.classList.contains('open');
+            document.querySelectorAll('.version-list.open').forEach(other => {
+              if (other !== panel) closePanel(other);
             });
             document.querySelectorAll('.project-banner').forEach(other => other.setAttribute('aria-expanded', 'false'));
-            if (!opening) return;
+
+            if (!opening) {
+              closePanel(panel);
+              return;
+            }
+
             panel.hidden = false;
-            requestAnimationFrame(() => panel.classList.add('open'));
+            requestAnimationFrame(() => {
+              panel.classList.add('open');
+              if (panel.dataset.loaded === 'true') {
+                applyStagger(panel);
+              }
+            });
             banner.setAttribute('aria-expanded', 'true');
+
             if (panel.dataset.loaded !== 'true') {
               await loadVersions(item, panel);
               panel.dataset.loaded = 'true';
