@@ -174,41 +174,28 @@
       pointer-events: none;
     }
 
-    /* Animação do painel de versões */
+    /* Painel de versões */
     .version-list {
       max-height: 0;
       overflow: hidden;
       opacity: 0;
-      transform: translateY(-4px);
+      margin-top: 0;
       border-left: 1px solid transparent;
       transition:
-        max-height .34s cubic-bezier(.22, 1, .36, 1),
-        opacity .24s ease,
-        transform .28s cubic-bezier(.22, 1, .36, 1),
-        margin .26s ease,
-        border-color .26s ease;
+        max-height .35s cubic-bezier(.22, 1, .36, 1),
+        opacity .22s ease,
+        margin-top .22s ease,
+        border-color .22s ease;
     }
 
     .version-list.open {
-      max-height: 230px;
+      max-height: 260px;
       overflow-y: auto;
       opacity: 1;
-      transform: translateY(0);
       margin-top: 8px;
       border-left-color: #454545;
       scrollbar-width: thin;
       scrollbar-color: #555 transparent;
-    }
-
-    @keyframes versionFadeIn {
-      from {
-        opacity: 0;
-        transform: translateY(6px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
     }
 
     .version-option {
@@ -227,12 +214,17 @@
       overflow-wrap: anywhere;
       cursor: pointer;
       opacity: 0;
-      transform: translateY(6px);
-      transition: background .15s ease, color .15s ease;
+      transform: translateY(8px);
+      transition:
+        opacity .32s cubic-bezier(.22, 1, .36, 1),
+        transform .32s cubic-bezier(.22, 1, .36, 1),
+        background .15s ease,
+        color .15s ease;
     }
 
-    .version-list.open .version-option {
-      animation: versionFadeIn .26s cubic-bezier(.22, 1, .36, 1) both;
+    .version-option.is-visible {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     .version-option:hover,
@@ -249,10 +241,14 @@
       line-height: 1.5;
       opacity: 0;
       transform: translateY(6px);
+      transition:
+        opacity .28s cubic-bezier(.22, 1, .36, 1),
+        transform .28s cubic-bezier(.22, 1, .36, 1);
     }
 
-    .version-list.open .version-status {
-      animation: versionFadeIn .24s cubic-bezier(.22, 1, .36, 1) both;
+    .version-status.is-visible {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     .empty-state {
@@ -329,6 +325,8 @@
 
   <script>
     const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
+    const REVEAL_STEP_MS = 120; // intervalo entre uma versão e a próxima
+    const REVEAL_START_MS = 140; // espera inicial após abrir o painel
 
     function githubRepo(url) {
       const match = String(url || '').match(/github\.com\/([^/]+\/[^/?#]+)/i);
@@ -368,31 +366,57 @@
       return status;
     }
 
-    function applyStagger(panel) {
-      const items = panel.querySelectorAll('.version-option, .version-status');
-      const step = 75; // delay entre cada item (ms)
-      const baseDelay = 90; // espera o painel começar a abrir
+    function clearRevealTimers(panel) {
+      const raw = panel.dataset.revealTimers;
+      if (!raw) return;
+      try {
+        JSON.parse(raw).forEach(id => clearTimeout(id));
+      } catch (_) {}
+      delete panel.dataset.revealTimers;
+    }
 
-      items.forEach((el, index) => {
-        el.style.animation = 'none';
-        el.style.animationDelay = `${baseDelay + Math.min(index * step, 700)}ms`;
-        void el.offsetWidth;
-        el.style.animation = '';
+    function resetItemsVisibility(panel) {
+      clearRevealTimers(panel);
+      panel.querySelectorAll('.version-option, .version-status').forEach(el => {
+        el.classList.remove('is-visible');
       });
     }
 
+    function revealItemsOneByOne(panel) {
+      resetItemsVisibility(panel);
+      const items = Array.from(panel.querySelectorAll('.version-option, .version-status'));
+      const timerIds = [];
+
+      items.forEach((el, index) => {
+        const delay = REVEAL_START_MS + index * REVEAL_STEP_MS;
+        const id = setTimeout(() => {
+          if (!panel.classList.contains('open')) return;
+          el.classList.add('is-visible');
+        }, delay);
+        timerIds.push(id);
+      });
+
+      panel.dataset.revealTimers = JSON.stringify(timerIds);
+    }
+
     function closePanel(panel) {
+      clearRevealTimers(panel);
       panel.classList.remove('open');
+      resetItemsVisibility(panel);
       setTimeout(() => {
         if (!panel.classList.contains('open')) {
           panel.hidden = true;
         }
-      }, 280);
+      }, 260);
     }
 
     async function loadVersions(item, panel) {
+      const token = String(Date.now() + Math.random());
+      panel.dataset.loadToken = token;
+
       panel.replaceChildren(makeStatus('Buscando versões...'));
-      applyStagger(panel);
+      revealItemsOneByOne(panel);
+
       try {
         const repo = githubRepo(item.github || item.link);
         const fragment = document.createDocumentFragment();
@@ -438,16 +462,24 @@
           addVersion(item.filename || 'Download', item.download, item.filename);
         }
 
+        if (panel.dataset.loadToken !== token) return;
+
         if (!found) {
           panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
-          applyStagger(panel);
         } else {
           panel.replaceChildren(fragment);
-          applyStagger(panel);
+        }
+        panel.dataset.loaded = 'true';
+
+        if (panel.classList.contains('open')) {
+          revealItemsOneByOne(panel);
         }
       } catch (error) {
+        if (panel.dataset.loadToken !== token) return;
         panel.replaceChildren(makeStatus('Não foi possível carregar as versões. Tente novamente.'));
-        applyStagger(panel);
+        if (panel.classList.contains('open')) {
+          revealItemsOneByOne(panel);
+        }
         console.error(error);
       }
     }
@@ -544,17 +576,17 @@
             }
 
             panel.hidden = false;
+            resetItemsVisibility(panel);
             requestAnimationFrame(() => {
               panel.classList.add('open');
               if (panel.dataset.loaded === 'true') {
-                applyStagger(panel);
+                revealItemsOneByOne(panel);
               }
             });
             banner.setAttribute('aria-expanded', 'true');
 
             if (panel.dataset.loaded !== 'true') {
               await loadVersions(item, panel);
-              panel.dataset.loaded = 'true';
             }
           });
 
