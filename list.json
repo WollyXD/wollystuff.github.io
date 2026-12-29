@@ -1,0 +1,15 @@
+[
+  {
+    "name": "Waiting Room",
+    "description": "Aplicativo leve de chamadas de voz em Rust para Linux e Windows. Crie ou entre em salas, converse por voz com áudio Opus e conecte pessoas pela rede local ou VPN.",
+    "link": "https://github.com/kayquebrwno12-cell/waiting-room",
+    "linkLabel": "Ver projeto"
+  },
+
+  {
+      "name": "Grouvi",
+      "description": "Aplicativo ultra leve de APENAS chamadas de voz por IP via VPN ou Local.",
+      "link": "https://github.com/minesth90/Grouvi",
+      "linkLabel": "Ver projeto"
+    }
+]

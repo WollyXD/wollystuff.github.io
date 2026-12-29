@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wolly †</title>
+  <link rel="icon" type="image/png" href="icon.png">
+
+  <meta property="og:title" content="Wolly †">
+  <meta property="og:description" content="Inferno.">
+  <meta property="og:image" content="https://wollystuff.netlify.app/Profile.png">
+  <meta property="og:url" content="https://wollystuff.netlify.app/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Wolly †">
+  <meta name="twitter:description" content="Inferno.">
+  <meta name="twitter:image" content="https://wollystuff.netlify.app/Profile.png">
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #191919;
+      --sidebar: #282828;
+      --card: #303030;
+      --card-hover: #383838;
+      --text: #dedede;
+      --muted: #929292;
+      --accent: #eeeeee;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--muted);
+      font-family: Arial, sans-serif;
+    }
+
+    .left-banner {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 380px;
+      padding: 30px 24px;
+      overflow-y: auto;
+      background: var(--background);
+    }
+
+    .banner-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 2px 2px 25px;
+    }
+
+    .banner-title {
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .item-count {
+      color: #777;
+      font-size: 11px;
+    }
+
+    .content-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .content-card {
+      min-width: 0;
+      position: relative;
+    }
+
+    .project-banner {
+      position: relative;
+      display: block;
+      width: 100%;
+      min-height: 142px;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      outline: 1px solid transparent;
+      outline-offset: 2px;
+      border-radius: 0;
+      background: #202020;
+      color: #f2f2f2;
+      text-align: left;
+      cursor: pointer;
+      isolation: isolate;
+      font: inherit;
+      transition: outline-color .18s ease;
+    }
+
+    .project-banner:hover,
+    .project-banner:focus-visible {
+      outline-color: rgba(235,235,235,.48);
+    }
+
+    .project-banner:focus-visible {
+      outline-color: rgba(235,235,235,.8);
+    }
+
+    .banner-art {
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      background-position: center;
+      background-size: cover;
+      transform: scale(1);
+      transition: transform .35s cubic-bezier(.2,.7,.2,1);
+    }
+
+    .project-banner:hover .banner-art,
+    .project-banner:focus-visible .banner-art {
+      transform: scale(1.065);
+    }
+
+    .project-banner::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(115deg, rgba(0,0,0,.66), rgba(0,0,0,.08));
+      pointer-events: none;
+    }
+
+    .banner-copy {
+      position: relative;
+      display: flex;
+      min-height: 142px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 17px;
+      pointer-events: none;
+    }
+
+    .content-name {
+      margin: 0;
+      color: #f2f2f2;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+      text-shadow: 0 2px 12px rgba(0,0,0,.55);
+    }
+
+    .content-description {
+      max-width: 620px;
+      margin: 7px 0 0;
+      color: rgba(255,255,255,.84);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      text-shadow: 0 1px 8px rgba(0,0,0,.65);
+    }
+
+    .banner-icon {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+      opacity: .88;
+      filter: drop-shadow(0 2px 8px rgba(0,0,0,.5));
+      pointer-events: none;
+    }
+
+    .version-list {
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      border-left: 1px solid transparent;
+      transition: max-height .25s ease, opacity .2s ease, margin .2s ease;
+    }
+
+    .version-list.open {
+      max-height: 230px;
+      overflow-y: auto;
+      opacity: 1;
+      margin-top: 8px;
+      border-left-color: #454545;
+      scrollbar-width: thin;
+      scrollbar-color: #555 transparent;
+    }
+
+    .version-option {
+      display: block;
+      width: 100%;
+      padding: 9px 11px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #c9c9c9;
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: left;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease;
+    }
+
+    .version-option:hover,
+    .version-option:focus-visible {
+      background: rgba(255,255,255,.065);
+      color: #fff;
+      outline: none;
+    }
+
+    .version-status {
+      padding: 10px 11px;
+      color: #858585;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .empty-state {
+      padding: 18px 15px;
+      border: 1px dashed #484848;
+      border-radius: 0;
+      color: #858585;
+      font-size: 12px;
+      line-height: 1.6;
+      text-align: center;
+    }
+
+    .main-content {
+      margin-left: 380px;
+      margin-right: 120px;
+      padding: 42px;
+    }
+
+    .title {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: 26px;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      opacity: .8;
+    }
+
+    .right-bar {
+      position: fixed;
+      inset: 0 0 0 auto;
+      width: 120px;
+      background: var(--sidebar);
+      border-left: 1px solid #333;
+    }
+
+    @media (max-width: 760px) {
+      .left-banner {
+        position: relative;
+        width: 100%;
+        max-height: none;
+        padding: 22px 18px;
+      }
+
+      .banner-heading { margin-bottom: 20px; }
+      .content-list { gap: 20px; }
+      .project-banner, .banner-copy { min-height: 155px; }
+      .main-content { margin: 0; padding: 28px 22px; }
+      .right-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="left-banner">
+    <div class="banner-heading">
+      <div class="banner-title">Contents</div>
+      <span class="item-count" id="item-count"></span>
+    </div>
+    <div class="content-list" id="content-list">
+      <div class="empty-state">Carregando conteúdo...</div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <h1 class="title">Wolly †</h1>
+    <p class="subtitle">Inferno.</p>
+  </main>
+
+  <aside class="right-bar" aria-hidden="true"></aside>
+
+  <script>
+    const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
+
+    function githubRepo(url) {
+      const match = String(url || '').match(/github\.com\/([^/]+\/[^/?#]+)/i);
+      return match ? match[1].replace(/\.git$/i, '') : null;
+    }
+
+    function isImagePath(path) {
+      const extension = path.split('.').pop().toLowerCase();
+      return imageExtensions.includes(extension);
+    }
+
+    async function getRepositoryImages(repo) {
+      const repoResponse = await fetch(`https://api.github.com/repos/${repo}`);
+      if (!repoResponse.ok) throw new Error('GitHub indisponível');
+      const repository = await repoResponse.json();
+      const branch = repository.default_branch || 'main';
+      const treeResponse = await fetch(`https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+      if (!treeResponse.ok) throw new Error('Não foi possível consultar os arquivos do repositório');
+      const tree = await treeResponse.json();
+      const files = (tree.tree || []).filter(entry => entry.type === 'blob' && isImagePath(entry.path));
+      const banner = files.find(entry => {
+        const filename = entry.path.split('/').pop().replace(/\.[^.]+$/, '');
+        return filename.toLowerCase() === 'banner';
+      });
+      const icon = files.find(entry => {
+        const filename = entry.path.split('/').pop().replace(/\.[^.]+$/, '');
+        return filename.toLowerCase() === 'icon';
+      });
+      const raw = path => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+      return { banner: banner ? raw(banner.path) : null, icon: icon ? raw(icon.path) : null, ownerIcon: `https://github.com/${repo.split('/')[0]}.png` };
+    }
+
+    function makeStatus(text) {
+      const status = document.createElement('div');
+      status.className = 'version-status';
+      status.textContent = text;
+      return status;
+    }
+
+    async function loadVersions(item, panel) {
+      panel.replaceChildren(makeStatus('Buscando versões...'));
+      try {
+        const repo = githubRepo(item.github || item.link);
+        let found = false;
+        const addVersion = (label, url, filename) => {
+          const link = document.createElement('a');
+          link.className = 'version-option';
+          link.textContent = label;
+          link.href = url;
+          if (filename) link.setAttribute('download', filename);
+          link.rel = 'noopener noreferrer';
+          panel.appendChild(link);
+          found = true;
+        };
+
+        if (repo) {
+          const releasesResponse = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`);
+          if (!releasesResponse.ok) throw new Error('Falha ao consultar versões');
+          const releases = await releasesResponse.json();
+          for (const release of releases) {
+            for (const asset of (release.assets || [])) {
+              addVersion(`${asset.name}  ·  ${release.tag_name}`, asset.browser_download_url, asset.name);
+            }
+          }
+
+          if (!found) {
+            const tagsResponse = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=100`);
+            if (tagsResponse.ok) {
+              const tags = await tagsResponse.json();
+              for (const tag of tags) {
+                addVersion(`Código-fonte ZIP  ·  ${tag.name}`, `https://github.com/${repo}/archive/refs/tags/${encodeURIComponent(tag.name)}.zip`, `${tag.name}.zip`);
+              }
+            }
+          }
+        }
+
+        if (Array.isArray(item.downloads)) {
+          for (const file of item.downloads) {
+            if (file && file.url) addVersion(file.name || file.filename || 'Arquivo', file.url, file.filename);
+          }
+        } else if (item.download) {
+          addVersion(item.filename || 'Download', item.download, item.filename);
+        }
+
+        if (!found) panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
+      } catch (error) {
+        panel.replaceChildren(makeStatus('Não foi possível carregar as versões. Tente novamente.'));
+        console.error(error);
+      }
+    }
+
+    async function loadContent() {
+      const list = document.getElementById('content-list');
+      const count = document.getElementById('item-count');
+      try {
+        const response = await fetch('list.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Não foi possível carregar list.json');
+        const items = await response.json();
+        if (!Array.isArray(items)) throw new Error('O JSON precisa conter uma lista.');
+
+        list.replaceChildren();
+        count.textContent = items.length;
+        if (!items.length) {
+          list.appendChild(makeStatus('Nenhum conteúdo por enquanto.'));
+          return;
+        }
+
+        for (const item of items) {
+          const card = document.createElement('article');
+          card.className = 'content-card';
+
+          const banner = document.createElement('button');
+          banner.className = 'project-banner';
+          banner.type = 'button';
+          banner.setAttribute('aria-expanded', 'false');
+          banner.setAttribute('aria-label', `Mostrar versões de ${item.name || 'projeto'}`);
+
+          const art = document.createElement('span');
+          art.className = 'banner-art';
+          banner.appendChild(art);
+
+          const copy = document.createElement('span');
+          copy.className = 'banner-copy';
+          const title = document.createElement('span');
+          title.className = 'content-name';
+          title.textContent = item.name || 'Sem título';
+          copy.appendChild(title);
+          if (item.description) {
+            const description = document.createElement('span');
+            description.className = 'content-description';
+            description.textContent = item.description;
+            copy.appendChild(description);
+          }
+          banner.appendChild(copy);
+
+          const panel = document.createElement('div');
+          panel.className = 'version-list';
+          panel.setAttribute('aria-label', `Versões de ${item.name || 'projeto'}`);
+          panel.hidden = true;
+
+          const repo = githubRepo(item.github || item.link);
+          let iconElement = null;
+          if (item.image) {
+            art.style.backgroundImage = `url("${String(item.image).replace(/["\\]/g, '')}")`;
+          } else {
+            let hash = 0;
+            for (const character of (item.name || 'Projeto')) hash = (hash * 31 + character.charCodeAt(0)) | 0;
+            const hue = Math.abs(hash) % 360;
+            art.style.backgroundImage = `linear-gradient(125deg, hsl(${hue} 30% 17%), hsl(${(hue + 28) % 360} 38% 25%), #171717)`;
+            iconElement = document.createElement('img');
+            iconElement.className = 'banner-icon';
+            iconElement.alt = '';
+            iconElement.loading = 'lazy';
+            iconElement.src = item.icon || (repo ? `https://github.com/${repo.split('/')[0]}.png` : 'icon.png');
+            iconElement.onerror = () => iconElement.remove();
+            banner.appendChild(iconElement);
+          }
+
+          let imageLookup = null;
+          if (repo && !item.image) {
+            imageLookup = getRepositoryImages(repo).then(images => {
+              if (images.banner) {
+                art.style.backgroundImage = `url("${images.banner}")`;
+                if (iconElement) iconElement.remove();
+              } else if (iconElement && images.icon) {
+                iconElement.src = images.icon;
+              }
+            }).catch(error => console.warn(`Fallback de imagem indisponível para ${repo}`, error));
+          }
+
+          banner.addEventListener('click', async () => {
+            const opening = panel.hidden;
+            document.querySelectorAll('.version-list').forEach(other => {
+              other.hidden = true;
+              other.classList.remove('open');
+            });
+            document.querySelectorAll('.project-banner').forEach(other => other.setAttribute('aria-expanded', 'false'));
+            if (!opening) return;
+            panel.hidden = false;
+            requestAnimationFrame(() => panel.classList.add('open'));
+            banner.setAttribute('aria-expanded', 'true');
+            if (panel.dataset.loaded !== 'true') {
+              await loadVersions(item, panel);
+              panel.dataset.loaded = 'true';
+            }
+          });
+
+          card.append(banner, panel);
+          list.appendChild(card);
+          if (imageLookup) imageLookup.catch(() => {});
+        }
+      } catch (error) {
+        list.replaceChildren(makeStatus('Não foi possível carregar a lista. Confira o arquivo list.json.'));
+        count.textContent = '!';
+        console.error(error);
+      }
+    }
+
+    loadContent();
+  </script>
+</body>
+</html>
