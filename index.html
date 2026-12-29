@@ -179,12 +179,12 @@
       max-height: 0;
       overflow: hidden;
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-4px);
       border-left: 1px solid transparent;
       transition:
-        max-height .32s cubic-bezier(.2, .8, .2, 1),
-        opacity .26s ease,
-        transform .28s cubic-bezier(.2, .8, .2, 1),
+        max-height .34s cubic-bezier(.22, 1, .36, 1),
+        opacity .24s ease,
+        transform .28s cubic-bezier(.22, 1, .36, 1),
         margin .26s ease,
         border-color .26s ease;
     }
@@ -203,11 +203,11 @@
     @keyframes versionFadeIn {
       from {
         opacity: 0;
-        transform: translateX(-8px);
+        transform: translateY(6px);
       }
       to {
         opacity: 1;
-        transform: translateX(0);
+        transform: translateY(0);
       }
     }
 
@@ -227,19 +227,18 @@
       overflow-wrap: anywhere;
       cursor: pointer;
       opacity: 0;
-      transform: translateX(-8px);
-      transition: background .15s ease, color .15s ease, padding-left .15s ease;
+      transform: translateY(6px);
+      transition: background .15s ease, color .15s ease;
     }
 
     .version-list.open .version-option {
-      animation: versionFadeIn .28s cubic-bezier(.2, .8, .2, 1) forwards;
+      animation: versionFadeIn .26s cubic-bezier(.22, 1, .36, 1) both;
     }
 
     .version-option:hover,
     .version-option:focus-visible {
       background: rgba(255,255,255,.065);
       color: #fff;
-      padding-left: 15px;
       outline: none;
     }
 
@@ -249,10 +248,11 @@
       font-size: 11px;
       line-height: 1.5;
       opacity: 0;
+      transform: translateY(6px);
     }
 
     .version-list.open .version-status {
-      animation: versionFadeIn .24s ease forwards;
+      animation: versionFadeIn .24s cubic-bezier(.22, 1, .36, 1) both;
     }
 
     .empty-state {
@@ -369,12 +369,15 @@
     }
 
     function applyStagger(panel) {
-      const options = panel.querySelectorAll('.version-option');
-      options.forEach((option, index) => {
-        option.style.animation = 'none';
-        option.style.animationDelay = `${Math.min(index * 45, 450)}ms`;
-        void option.offsetWidth; // reinicia a animação
-        option.style.animation = '';
+      const items = panel.querySelectorAll('.version-option, .version-status');
+      const step = 75; // delay entre cada item (ms)
+      const baseDelay = 90; // espera o painel começar a abrir
+
+      items.forEach((el, index) => {
+        el.style.animation = 'none';
+        el.style.animationDelay = `${baseDelay + Math.min(index * step, 700)}ms`;
+        void el.offsetWidth;
+        el.style.animation = '';
       });
     }
 
@@ -389,6 +392,7 @@
 
     async function loadVersions(item, panel) {
       panel.replaceChildren(makeStatus('Buscando versões...'));
+      applyStagger(panel);
       try {
         const repo = githubRepo(item.github || item.link);
         const fragment = document.createDocumentFragment();
@@ -436,12 +440,14 @@
 
         if (!found) {
           panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
+          applyStagger(panel);
         } else {
           panel.replaceChildren(fragment);
           applyStagger(panel);
         }
       } catch (error) {
         panel.replaceChildren(makeStatus('Não foi possível carregar as versões. Tente novamente.'));
+        applyStagger(panel);
         console.error(error);
       }
     }
