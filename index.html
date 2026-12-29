@@ -187,6 +187,21 @@
       backdrop-filter: blur(2px);
     }
 
+    /* Tempo desde o último update no canto superior esquerdo, dentro do banner */
+    .update-age {
+      position: absolute;
+      top: 9px;
+      left: 11px;
+      z-index: 2;
+      color: rgba(255, 255, 255, .52);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: .5px;
+      line-height: 1.2;
+      pointer-events: none;
+      text-shadow: 0 1px 6px rgba(0,0,0,.75);
+    }
+
     .banner-copy {
       position: relative;
       display: flex;
@@ -194,7 +209,7 @@
       flex-direction: column;
       align-items: flex-start;
       justify-content: flex-start;
-      padding: 17px 78px 17px 17px;
+      padding: 27px 78px 17px 17px;
       pointer-events: none;
     }
 
@@ -398,40 +413,71 @@
       return imageExtensions.includes(extension);
     }
 
-    function isWithinLastTwoDays(dateValue) {
-      if (!dateValue) return false;
+    function parseTimestamp(dateValue) {
+      if (!dateValue) return null;
       const timestamp = Date.parse(dateValue);
-      if (Number.isNaN(timestamp)) return false;
-      const age = Date.now() - timestamp;
-      return age >= 0 && age <= TWO_DAYS_MS;
+      return Number.isNaN(timestamp) ? null : timestamp;
     }
 
-    function hasRecentDownload(item) {
-      const dates = [];
-      if (item.updated_at) dates.push(item.updated_at);
-      if (item.last_update) dates.push(item.last_update);
-      if (item.released_at) dates.push(item.released_at);
+    function getLatestItemTimestamp(item) {
+      const candidates = [
+        item.updated_at,
+        item.last_update,
+        item.released_at
+      ];
       if (Array.isArray(item.downloads)) {
         for (const file of item.downloads) {
-          if (file && (file.updated_at || file.date || file.released_at)) {
-            dates.push(file.updated_at || file.date || file.released_at);
+          if (file) {
+            candidates.push(file.updated_at, file.date, file.released_at);
           }
         }
       }
-      return dates.some(isWithinLastTwoDays);
+      let latest = null;
+      for (const value of candidates) {
+        const ts = parseTimestamp(value);
+        if (ts !== null && ts <= Date.now() && (latest === null || ts > latest)) {
+          latest = ts;
+        }
+      }
+      return latest;
     }
 
-    async function checkRecentRepoUpdate(repo) {
+    function formatRelativeAge(timestamp) {
+      if (timestamp === null || timestamp === undefined) return null;
+      const diffMs = Math.max(0, Date.now() - timestamp);
+      const diffMinutes = Math.floor(diffMs / (60 * 1000));
+      if (diffMinutes < 60) return `${Math.max(1, diffMinutes)}m`;
+      const diffHours = Math.floor(diffMs / (60 * 60 * 1000));
+      if (diffHours < 24) return `${diffHours}h`;
+      const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+      if (diffDays < 30) return `${diffDays}d`;
+      const diffMonths = Math.floor(diffDays / 30);
+      if (diffMonths < 12) return `${diffMonths}mo`;
+      const diffYears = Math.floor(diffDays / 365);
+      return `${Math.max(1, diffYears)}y`;
+    }
+
+    async function getLatestRepoUpdateTimestamp(repo) {
+      let latest = null;
+      const consider = value => {
+        const ts = parseTimestamp(value);
+        if (ts !== null && ts <= Date.now() && (latest === null || ts > latest)) {
+          latest = ts;
+        }
+      };
+
       const releasesResponse = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`);
       if (releasesResponse.ok) {
         const releases = await releasesResponse.json();
         for (const release of releases) {
-          if (isWithinLastTwoDays(release.published_at || release.created_at)) return true;
+          consider(release.published_at || release.created_at);
           for (const asset of (release.assets || [])) {
-            if (isWithinLastTwoDays(asset.updated_at || asset.created_at)) return true;
+            consider(asset.updated_at || asset.created_at);
           }
         }
       }
+
+      if (latest !== null) return latest;
 
       const tagsResponse = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=5`);
       if (tagsResponse.ok) {
@@ -442,13 +488,15 @@
           const commitResponse = await fetch(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(sha)}`);
           if (!commitResponse.ok) continue;
           const commitData = await commitResponse.json();
-          const date = (commitData.commit && commitData.commit.committer && commitData.commit.committer.date)
-            || (commitData.commit && commitData.commit.author && commitData.commit.author.date);
-          if (isWithinLastTwoDays(date)) return true;
+          consider(
+            (commitData.commit && commitData.commit.committer && commitData.commit.committer.date)
+            || (commitData.commit && commitData.commit.author && commitData.commit.author.date)
+          );
+          if (latest !== null) break;
         }
       }
 
-      return false;
+      return latest;
     }
 
     function attachUpdatedBadge(banner) {
@@ -457,6 +505,26 @@
       badge.className = 'updated-badge';
       badge.textContent = 'UPDATED';
       banner.appendChild(badge);
+    }
+
+    function setUpdateAge(banner, timestamp) {
+      if (timestamp === null || timestamp === undefined) return;
+      const label = formatRelativeAge(timestamp);
+      if (!label) return;
+
+      let ageEl = banner.querySelector('.update-age');
+      if (!ageEl) {
+        ageEl = document.createElement('span');
+        ageEl.className = 'update-age';
+        banner.appendChild(ageEl);
+      }
+      ageEl.textContent = label;
+      ageEl.title = `Último update: ${new Date(timestamp).toLocaleString('pt-BR')}`;
+
+      const ageMs = Date.now() - timestamp;
+      if (ageMs >= 0 && ageMs <= TWO_DAYS_MS) {
+        attachUpdatedBadge(banner);
+      }
     }
 
     async function getRepositoryImages(repo) {
@@ -635,8 +703,9 @@
           art.className = 'banner-art';
           banner.appendChild(art);
 
-          if (hasRecentDownload(item)) {
-            attachUpdatedBadge(banner);
+          const localLatestTs = getLatestItemTimestamp(item);
+          if (localLatestTs !== null) {
+            setUpdateAge(banner, localLatestTs);
           }
 
           const copy = document.createElement('span');
@@ -689,9 +758,14 @@
           }
 
           if (repo) {
-            checkRecentRepoUpdate(repo)
-              .then(isRecent => {
-                if (isRecent) attachUpdatedBadge(banner);
+            getLatestRepoUpdateTimestamp(repo)
+              .then(latestTs => {
+                const bestTs = localLatestTs !== null && latestTs !== null
+                  ? Math.max(localLatestTs, latestTs)
+                  : (latestTs ?? localLatestTs);
+                if (bestTs !== null) {
+                  setUpdateAge(banner, bestTs);
+                }
               })
               .catch(() => {});
           }
