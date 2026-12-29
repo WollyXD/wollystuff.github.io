@@ -334,11 +334,13 @@
 
     .main-content {
       margin-left: 380px;
-      margin-right: 120px;
+      margin-right: 0;
       padding: 42px;
     }
 
+    /* Sidebar direita desativada por enquanto */
     .right-bar {
+      display: none;
       position: fixed;
       inset: 0 0 0 auto;
       width: 120px;
@@ -369,7 +371,6 @@
       .content-list { gap: 20px; }
       .project-banner, .banner-copy { min-height: 155px; }
       .main-content { margin: 0; padding: 28px 22px; }
-      .right-bar { display: none; }
     }
   </style>
 </head>
@@ -445,16 +446,30 @@
     function formatRelativeAge(timestamp) {
       if (timestamp === null || timestamp === undefined) return null;
       const diffMs = Math.max(0, Date.now() - timestamp);
+      const diffSeconds = Math.floor(diffMs / 1000);
+      if (diffSeconds < 60) {
+        const s = Math.max(1, diffSeconds);
+        return `${s} ${s === 1 ? 'Second' : 'Seconds'}`;
+      }
       const diffMinutes = Math.floor(diffMs / (60 * 1000));
-      if (diffMinutes < 60) return `${Math.max(1, diffMinutes)}m`;
+      if (diffMinutes < 60) {
+        return `${diffMinutes} ${diffMinutes === 1 ? 'Minute' : 'Minutes'}`;
+      }
       const diffHours = Math.floor(diffMs / (60 * 60 * 1000));
-      if (diffHours < 24) return `${diffHours}h`;
+      if (diffHours < 24) {
+        return `${diffHours} ${diffHours === 1 ? 'Hour' : 'Hours'}`;
+      }
       const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
-      if (diffDays < 30) return `${diffDays}d`;
+      if (diffDays < 30) {
+        return `${diffDays} ${diffDays === 1 ? 'Day' : 'Days'}`;
+      }
       const diffMonths = Math.floor(diffDays / 30);
-      if (diffMonths < 12) return `${diffMonths}mo`;
+      if (diffMonths < 12) {
+        return `${diffMonths} ${diffMonths === 1 ? 'Month' : 'Months'}`;
+      }
       const diffYears = Math.floor(diffDays / 365);
-      return `${Math.max(1, diffYears)}y`;
+      const y = Math.max(1, diffYears);
+      return `${y} ${y === 1 ? 'Year' : 'Years'}`;
     }
 
     async function getLatestRepoUpdateTimestamp(repo) {
