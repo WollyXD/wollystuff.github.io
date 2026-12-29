@@ -368,4 +368,513 @@
       .main-content { margin: 0; padding: 28px 22px; }
     }
   </style>
-</head
+</head>
+<body>
+  <aside class="left-banner">
+    <header class="brand-header">
+      <img class="brand-icon" src="icon.png" alt="" onerror="this.remove()">
+      <div class="brand-text">
+        <h1 class="title">Wolly †</h1>
+        <p class="subtitle">Inferno.</p>
+      </div>
+    </header>
+
+    <div class="banner-heading">
+      <div class="banner-title">Contents</div>
+      <span class="item-count" id="item-count"></span>
+    </div>
+
+    <div class="content-list" id="content-list">
+      <div class="empty-state">Carregando conteúdo...</div>
+    </div>
+  </aside>
+
+  <main class="main-content"></main>
+  <aside class="right-bar" aria-hidden="true"></aside>
+
+  <script>
+    const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
+    const REVEAL_STEP_MS = 120;
+    const REVEAL_START_MS = 140;
+    const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+    const CACHE_TTL_MS = 10 * 60 * 1000;
+    const CACHE_PREFIX = 'wolly_gh_v3:';
+
+    const memCache = new Map();
+
+    function parseRepo(item) {
+      if (!item) return null;
+      const candidates = [
+        item.github,
+        item.link,
+        item.repo,
+        item.url,
+        typeof item === 'string' ? item : null
+      ].filter(Boolean);
+
+      for (const c of candidates) {
+        const s = String(c).trim();
+        const m = s.match(/github\.com\/([^/\s?#]+\/[^/\s?#]+)/i);
+        if (m) return m[1].replace(/\.git$/i, '').replace(/\/+$/, '');
+        if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s)) {
+          return s.replace(/\.git$/i, '').replace(/\/+$/, '');
+        }
+      }
+      return null;
+    }
+
+    function parseTs(v) {
+      if (!v) return null;
+      if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+      const t = Date.parse(v);
+      return Number.isNaN(t) ? null : t;
+    }
+
+    function maxTs(...vals) {
+      let best = null;
+      for (const v of vals) {
+        const t = parseTs(v);
+        if (t !== null && Number.isFinite(t) && (best === null || t > best)) best = t;
+      }
+      return best;
+    }
+
+    function readCache(key, allowStale = false) {
+      const now = Date.now();
+      const mem = memCache.get(key);
+      if (mem && (allowStale || now - mem.at <= CACHE_TTL_MS)) return mem.data;
+
+      try {
+        const raw = localStorage.getItem(CACHE_PREFIX + key);
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (!obj || typeof obj.at !== 'number') return null;
+        if (!allowStale && now - obj.at > CACHE_TTL_MS) return null;
+        memCache.set(key, obj);
+        return obj.data;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeCache(key, data) {
+      const entry = { at: Date.now(), data };
+      memCache.set(key, entry);
+      try {
+        localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
+      } catch (_) {}
+    }
+
+    async function ghGet(path, cacheKey) {
+      const cached = readCache(cacheKey, false);
+      if (cached !== null) return { ok: true, status: 200, data: cached };
+
+      try {
+        const res = await fetch(`https://api.github.com${path}`, {
+          headers: { Accept: 'application/vnd.github+json' }
+        });
+        if (!res.ok) {
+          console.warn(`[wolly] GitHub ${res.status} em ${path}`);
+          const stale = readCache(cacheKey, true);
+          return { ok: false, status: res.status, data: stale };
+        }
+        const data = await res.json();
+        writeCache(cacheKey, data);
+        return { ok: true, status: res.status, data };
+      } catch (err) {
+        console.warn(`[wolly] Falha de rede em ${path}:`, err);
+        const stale = readCache(cacheKey, true);
+        return { ok: false, status: 0, data: stale };
+      }
+    }
+
+    function localItemTs(item) {
+      const list = [
+        item.updated_at, item.last_update, item.released_at,
+        item.updated, item.date, item.published_at,
+        item.modified, item.created_at
+      ];
+      if (Array.isArray(item.downloads)) {
+        for (const d of item.downloads) {
+          if (d) list.push(d.updated_at, d.date, d.released_at, d.updated);
+        }
+      }
+      return maxTs(...list);
+    }
+
+    function formatRelativeAge(timestamp) {
+      if (timestamp == null) return null;
+      const diffMs = Math.max(0, Date.now() - timestamp);
+      const s = Math.floor(diffMs / 1000);
+      if (s < 60) {
+        const n = Math.max(1, s);
+        return `${n} ${n === 1 ? 'Second' : 'Seconds'}`;
+      }
+      const m = Math.floor(diffMs / 60000);
+      if (m < 60) return `${m} ${m === 1 ? 'Minute' : 'Minutes'}`;
+      const h = Math.floor(diffMs / 3600000);
+      if (h < 24) return `${h} ${h === 1 ? 'Hour' : 'Hours'}`;
+      const d = Math.floor(diffMs / 86400000);
+      if (d < 30) return `${d} ${d === 1 ? 'Day' : 'Days'}`;
+      const mo = Math.floor(d / 30);
+      if (mo < 12) return `${mo} ${mo === 1 ? 'Month' : 'Months'}`;
+      const y = Math.max(1, Math.floor(d / 365));
+      return `${y} ${y === 1 ? 'Year' : 'Years'}`;
+    }
+
+    function ensureUpdatedBadge(banner) {
+      if (banner.querySelector('.updated-badge')) return;
+      const badge = document.createElement('span');
+      badge.className = 'updated-badge';
+      badge.textContent = 'UPDATED';
+      banner.appendChild(badge);
+    }
+
+    function applyTimestamp(banner, ts) {
+      if (ts == null) return;
+      const prev = Number(banner.dataset.lastUpdateTs || 0);
+      const best = prev > ts ? prev : ts;
+      banner.dataset.lastUpdateTs = String(best);
+
+      let ageEl = banner.querySelector('.update-age');
+      if (!ageEl) {
+        ageEl = document.createElement('span');
+        ageEl.className = 'update-age';
+        banner.appendChild(ageEl);
+      }
+      const text = formatRelativeAge(best);
+      if (text) ageEl.textContent = text;
+      ageEl.title = `Último update: ${new Date(best).toLocaleString('pt-BR')}`;
+
+      const ageMs = Date.now() - best;
+      if (ageMs >= 0 && ageMs <= TWO_DAYS_MS) {
+        ensureUpdatedBadge(banner);
+      }
+    }
+
+    function tickLiveAges() {
+      const now = Date.now();
+      document.querySelectorAll('.project-banner[data-last-update-ts]').forEach(banner => {
+        const ts = Number(banner.dataset.lastUpdateTs);
+        if (!Number.isFinite(ts) || now - ts >= 3600000) return;
+        const ageEl = banner.querySelector('.update-age');
+        if (!ageEl) return;
+        const next = formatRelativeAge(ts);
+        if (next && ageEl.textContent !== next) ageEl.textContent = next;
+      });
+    }
+
+    async function fetchRepoSnapshot(repo) {
+      const [repoRes, relRes] = await Promise.all([
+        ghGet(`/repos/${repo}`, `repo:${repo}`),
+        ghGet(`/repos/${repo}/releases?per_page=30`, `rel:${repo}`)
+      ]);
+
+      const repoObj = repoRes.data && typeof repoRes.data === 'object' ? repoRes.data : {};
+      const branch = repoObj.default_branch || 'main';
+      const releases = Array.isArray(relRes.data) ? relRes.data : [];
+
+      let latestTs = maxTs(repoObj.pushed_at, repoObj.updated_at, repoObj.created_at);
+      for (const rel of releases) {
+        latestTs = maxTs(latestTs, rel.published_at, rel.created_at, rel.updated_at);
+        for (const asset of (rel.assets || [])) {
+          latestTs = maxTs(latestTs, asset.updated_at, asset.created_at);
+        }
+      }
+
+      let bannerUrl = null;
+      let iconUrl = null;
+      const treeRes = await ghGet(`/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, `tree:${repo}:${branch}`);
+      if (Array.isArray(treeRes.data?.tree)) {
+        const raw = p => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${p.split('/').map(encodeURIComponent).join('/')}`;
+        for (const entry of treeRes.data.tree) {
+          if (entry.type !== 'blob') continue;
+          const ext = entry.path.split('.').pop().toLowerCase();
+          if (!IMAGE_EXTS.includes(ext)) continue;
+          const base = entry.path.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase();
+          if (base === 'banner' && !bannerUrl) bannerUrl = raw(entry.path);
+          if (base === 'icon' && !iconUrl) iconUrl = raw(entry.path);
+        }
+      }
+
+      return {
+        repo,
+        branch,
+        repoObj,
+        releases,
+        releaseStatus: relRes.status,
+        latestTs,
+        bannerUrl,
+        iconUrl
+      };
+    }
+
+    function makeStatus(text) {
+      const el = document.createElement('div');
+      el.className = 'version-status';
+      el.textContent = text;
+      return el;
+    }
+
+    function clearRevealTimers(panel) {
+      try { JSON.parse(panel.dataset.revealTimers || '[]').forEach(clearTimeout); } catch (_) {}
+      delete panel.dataset.revealTimers;
+    }
+
+    function resetItemsVisibility(panel) {
+      clearRevealTimers(panel);
+      panel.querySelectorAll('.version-option, .version-status').forEach(el => el.classList.remove('is-visible'));
+    }
+
+    function revealItemsOneByOne(panel) {
+      resetItemsVisibility(panel);
+      const items = Array.from(panel.querySelectorAll('.version-option, .version-status'));
+      const ids = items.map((el, i) => setTimeout(() => {
+        el.classList.add('is-visible');
+      }, REVEAL_START_MS + i * REVEAL_STEP_MS));
+      panel.dataset.revealTimers = JSON.stringify(ids);
+    }
+
+    function closePanel(panel) {
+      clearRevealTimers(panel);
+      panel.classList.remove('open');
+      resetItemsVisibility(panel);
+      setTimeout(() => {
+        if (!panel.classList.contains('open')) panel.hidden = true;
+      }, 260);
+    }
+
+    function buildEntriesFromItem(item, snap, tags) {
+      const frag = document.createDocumentFragment();
+      let count = 0;
+
+      const add = (label, url, filename) => {
+        if (!url) return;
+        const a = document.createElement('a');
+        a.className = 'version-option';
+        a.textContent = label;
+        a.href = url;
+        if (filename) a.setAttribute('download', filename);
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        frag.appendChild(a);
+        count++;
+      };
+
+      const releases = snap?.releases || [];
+
+      for (const rel of releases) {
+        for (const asset of (rel.assets || [])) {
+          add(`${asset.name}  ·  ${rel.tag_name || rel.name || ''}`, asset.browser_download_url, asset.name);
+        }
+      }
+
+      if (count === 0 && Array.isArray(tags) && tags.length) {
+        const repo = snap?.repo || parseRepo(item);
+        if (repo) {
+          for (const tag of tags) {
+            const name = tag.name || tag;
+            add(`ZIP  ·  ${name}`, `https://github.com/${repo}/archive/refs/tags/${encodeURIComponent(name)}.zip`, `${name}.zip`);
+          }
+        }
+      }
+
+      if (count === 0 && snap?.repo) {
+        const branch = snap.branch || 'main';
+        add(`ZIP  ·  ${branch} (branch)`, `https://github.com/${snap.repo}/archive/refs/heads/${encodeURIComponent(branch)}.zip`, `${snap.repo.split('/')[1]}-${branch}.zip`);
+      }
+
+      if (Array.isArray(item.downloads)) {
+        for (const f of item.downloads) {
+          if (f && f.url) add(f.name || f.filename || 'Arquivo', f.url, f.filename);
+        }
+      } else if (item.download) {
+        add(item.filename || 'Download', item.download, item.filename);
+      }
+
+      return { frag, count };
+    }
+
+    async function loadVersions(item, banner, panel, snap) {
+      const token = String(Math.random());
+      panel.dataset.loadToken = token;
+      panel.replaceChildren(makeStatus('Buscando versões...'));
+      revealItemsOneByOne(panel);
+
+      const repo = snap?.repo || parseRepo(item);
+      let releases = snap?.releases || [];
+      let tags = [];
+      let lastErrStatus = snap?.releaseStatus || null;
+
+      if (repo && !snap) {
+        try {
+          const s = await fetchRepoSnapshot(repo);
+          snap = s;
+          releases = s.releases;
+          if (s.latestTs != null) applyTimestamp(banner, s.latestTs);
+        } catch (e) {
+          console.warn('[wolly] snapshot erro:', e);
+        }
+      }
+
+      if (repo) {
+        const hasAssets = releases.some(r => (r.assets || []).length > 0);
+        if (!hasAssets) {
+          const tagRes = await ghGet(`/repos/${repo}/tags?per_page=30`, `tags:${repo}`);
+          if (Array.isArray(tagRes.data)) tags = tagRes.data;
+          if (!tagRes.ok && tagRes.status >= 400) lastErrStatus = tagRes.status;
+
+          const sha = tags[0]?.commit?.sha;
+          if (sha) {
+            const cRes = await ghGet(`/repos/${repo}/commits/${encodeURIComponent(sha)}`, `commit:${repo}:${sha}`);
+            const cDate = cRes.data?.commit?.committer?.date || cRes.data?.commit?.author?.date;
+            const cTs = parseTs(cDate);
+            if (cTs != null) applyTimestamp(banner, cTs);
+          }
+        }
+      }
+
+      if (panel.dataset.loadToken !== token) return;
+
+      const { frag, count } = buildEntriesFromItem(item, snap, tags);
+      if (count === 0) {
+        const msg = lastErrStatus === 403
+          ? 'GitHub bloqueou a consulta (403 / rate limit).'
+          : 'Nenhuma versão ou arquivo disponível.';
+        panel.replaceChildren(makeStatus(msg));
+      } else {
+        panel.replaceChildren(frag);
+        panel.dataset.loaded = 'true';
+      }
+
+      revealItemsOneByOne(panel);
+    }
+
+    async function loadContent() {
+      const list = document.getElementById('content-list');
+      const count = document.getElementById('item-count');
+
+      try {
+        const res = await fetch('list.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status} ao carregar list.json`);
+        const items = await res.json();
+        if (!Array.isArray(items)) throw new Error('list.json precisa ser um array');
+
+        list.replaceChildren();
+        count.textContent = items.length;
+
+        if (!items.length) {
+          list.appendChild(makeStatus('Nenhum conteúdo por enquanto.'));
+          return;
+        }
+
+        for (const item of items) {
+          const card = document.createElement('article');
+          card.className = 'content-card';
+
+          const banner = document.createElement('button');
+          banner.className = 'project-banner';
+          banner.type = 'button';
+          banner.setAttribute('aria-expanded', 'false');
+          banner.setAttribute('aria-label', `Mostrar versões de ${item.name || 'projeto'}`);
+
+          const art = document.createElement('span');
+          art.className = 'banner-art';
+          banner.appendChild(art);
+
+          const localTs = localItemTs(item);
+          if (localTs != null) applyTimestamp(banner, localTs);
+
+          const copy = document.createElement('span');
+          copy.className = 'banner-copy';
+          const title = document.createElement('span');
+          title.className = 'content-name';
+          title.textContent = item.name || 'Sem título';
+          copy.appendChild(title);
+          if (item.description) {
+            const desc = document.createElement('span');
+            desc.className = 'content-description';
+            desc.textContent = item.description;
+            copy.appendChild(desc);
+          }
+          banner.appendChild(copy);
+
+          const panel = document.createElement('div');
+          panel.className = 'version-list';
+          panel.setAttribute('aria-label', `Versões de ${item.name || 'projeto'}`);
+          panel.hidden = true;
+
+          const repo = parseRepo(item);
+          let iconEl = null;
+
+          if (item.image) {
+            art.style.backgroundImage = `url("${String(item.image).replace(/["\\]/g, '')}")`;
+          } else {
+            let hash = 0;
+            for (const ch of (item.name || 'Projeto')) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+            const hue = Math.abs(hash) % 360;
+            art.style.backgroundImage = `linear-gradient(125deg, hsl(${hue} 30% 17%), hsl(${(hue + 28) % 360} 38% 25%), #171717)`;
+            iconEl = document.createElement('img');
+            iconEl.className = 'banner-icon';
+            iconEl.alt = '';
+            iconEl.loading = 'lazy';
+            iconEl.src = item.icon || (repo ? `https://github.com/${repo.split('/')[0]}.png` : 'icon.png');
+            iconEl.onerror = () => iconEl.remove();
+            banner.appendChild(iconEl);
+          }
+
+          let cachedSnap = null;
+
+          if (repo) {
+            fetchRepoSnapshot(repo).then(snap => {
+              cachedSnap = snap;
+              if (!item.image) {
+                if (snap.bannerUrl) {
+                  art.style.backgroundImage = `url("${snap.bannerUrl}")`;
+                  if (iconEl) iconEl.remove();
+                } else if (iconEl && snap.iconUrl) {
+                  iconEl.src = snap.iconUrl;
+                }
+              }
+              if (snap.latestTs != null) applyTimestamp(banner, snap.latestTs);
+            }).catch(err => console.warn(`[wolly] snapshot erro em ${repo}:`, err));
+          }
+
+          banner.addEventListener('click', async () => {
+            const opening = !panel.classList.contains('open');
+            document.querySelectorAll('.version-list.open').forEach(other => {
+              if (other !== panel) closePanel(other);
+            });
+            document.querySelectorAll('.project-banner').forEach(other => other.setAttribute('aria-expanded', 'false'));
+
+            if (!opening) {
+              closePanel(panel);
+              return;
+            }
+
+            panel.hidden = false;
+            panel.classList.add('open');
+            banner.setAttribute('aria-expanded', 'true');
+            resetItemsVisibility(panel);
+            requestAnimationFrame(() => revealItemsOneByOne(panel));
+
+            if (panel.dataset.loaded !== 'true') {
+              await loadVersions(item, banner, panel, cachedSnap);
+            }
+          });
+
+          card.append(banner, panel);
+          list.appendChild(card);
+        }
+      } catch (err) {
+        list.replaceChildren(makeStatus('Não foi possível carregar a lista. Confira o arquivo list.json.'));
+        count.textContent = '!';
+        console.error('[wolly] loadContent:', err);
+      }
+    }
+
+    loadContent();
+    setInterval(tickLiveAges, 1000);
+  </script>
+</body>
+</html>
