@@ -41,9 +41,46 @@
       position: fixed;
       inset: 0 auto 0 0;
       width: 380px;
-      padding: 30px 24px;
+      padding: 26px 24px 30px;
       overflow-y: auto;
       background: var(--background);
+    }
+
+    /* Ícone grande no canto superior esquerdo + título menor à direita */
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 34px;
+    }
+
+    .brand-icon {
+      width: 60px;
+      height: 60px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .title {
+      margin: 0;
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      opacity: .8;
     }
 
     .banner-heading {
@@ -51,7 +88,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin: 2px 2px 25px;
+      margin: 0 2px 18px;
     }
 
     .banner-title {
@@ -71,7 +108,6 @@
       display: flex;
       flex-direction: column;
       gap: 20px;
-      margin-top: 22px;
     }
 
     .content-card {
@@ -265,43 +301,7 @@
     .main-content {
       margin-left: 380px;
       margin-right: 120px;
-      padding: 36px 42px 42px;
-    }
-
-    /* Ícone grande no canto superior esquerdo + título menor à direita */
-    .brand-header {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 116px; /* abre espaço antes dos banners/conteúdo */
-    }
-
-    .brand-icon {
-      width: 64px;
-      height: 64px;
-      object-fit: contain;
-      flex-shrink: 0;
-    }
-
-    .brand-text {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .title {
-      margin: 0;
-      color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
-      line-height: 1.15;
-    }
-
-    .subtitle {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      opacity: .8;
+      padding: 42px;
     }
 
     .right-bar {
@@ -320,29 +320,27 @@
         padding: 22px 18px;
       }
 
-      .banner-heading { margin-bottom: 20px; }
-      .content-list { gap: 20px; margin-top: 14px; }
-      .project-banner, .banner-copy { min-height: 155px; }
-      .main-content { margin: 0; padding: 24px 22px 28px; }
-      .brand-header { margin-bottom: 44px; gap: 14px; }
-      .brand-icon { width: 52px; height: 52px; }
+      .brand-header {
+        margin-bottom: 26px;
+        gap: 12px;
+      }
+
+      .brand-icon {
+        width: 52px;
+        height: 52px;
+      }
+
       .title { font-size: 16px; }
+      .banner-heading { margin-bottom: 18px; }
+      .content-list { gap: 20px; }
+      .project-banner, .banner-copy { min-height: 155px; }
+      .main-content { margin: 0; padding: 28px 22px; }
       .right-bar { display: none; }
     }
   </style>
 </head>
 <body>
   <aside class="left-banner">
-    <div class="banner-heading">
-      <div class="banner-title">Contents</div>
-      <span class="item-count" id="item-count"></span>
-    </div>
-    <div class="content-list" id="content-list">
-      <div class="empty-state">Carregando conteúdo...</div>
-    </div>
-  </aside>
-
-  <main class="main-content">
     <header class="brand-header">
       <img class="brand-icon" src="icon.png" alt="" onerror="this.remove()">
       <div class="brand-text">
@@ -350,14 +348,25 @@
         <p class="subtitle">Inferno.</p>
       </div>
     </header>
-  </main>
+
+    <div class="banner-heading">
+      <div class="banner-title">Contents</div>
+      <span class="item-count" id="item-count"></span>
+    </div>
+
+    <div class="content-list" id="content-list">
+      <div class="empty-state">Carregando conteúdo...</div>
+    </div>
+  </aside>
+
+  <main class="main-content"></main>
 
   <aside class="right-bar" aria-hidden="true"></aside>
 
   <script>
     const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
-    const REVEAL_STEP_MS = 120; // intervalo entre uma versão e a próxima
-    const REVEAL_START_MS = 140; // espera inicial após abrir o painel
+    const REVEAL_STEP_MS = 120;
+    const REVEAL_START_MS = 140;
 
     function githubRepo(url) {
       const match = String(url || '').match(/github\.com\/([^/]+\/[^/?#]+)/i);
