@@ -3,7 +3,7 @@
 {
     "name": "Waiting Room",
     "description": "Aplicativo leve de chamadas de voz em Rust para Linux e Windows. Crie ou entre em salas, converse por voz com áudio Opus e conecte pessoas pela rede local ou VPN.",
-    "link": "https://github.com/kayquebrwno12-cell/waiting-room",
+    "link": "https://github.com/wollyxd/waiting-room",
     "linkLabel": "Ver projeto"
   },
 

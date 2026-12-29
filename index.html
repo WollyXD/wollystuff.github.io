@@ -117,18 +117,65 @@
       position: relative;
     }
 
+    .brand-icon-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 62px;
+      height: 62px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      outline: 1px solid transparent;
+      outline-offset: 4px;
+      transition: outline-color .18s ease;
+    }
+
+    .brand-icon-btn:focus-visible {
+      outline-color: rgba(255, 255, 255, .55);
+    }
+
     .brand-icon {
       width: 58px;
       height: 58px;
       object-fit: contain;
       flex-shrink: 0;
+      transform-origin: center 88%;
       filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55));
       transition: transform .4s cubic-bezier(.22, 1, .36, 1), filter .4s ease;
     }
 
-    .brand-header:hover .brand-icon {
+    .brand-icon-btn:hover .brand-icon {
       transform: scale(1.04);
       filter: drop-shadow(0 8px 22px rgba(255, 255, 255, .08));
+    }
+
+    .brand-icon.is-squishing {
+      animation: brandSquish .48s cubic-bezier(.22, 1, .36, 1);
+    }
+
+    @keyframes brandSquish {
+      0% {
+        transform: scale(1, 1);
+      }
+      22% {
+        transform: scale(1.26, 0.72);
+      }
+      45% {
+        transform: scale(0.86, 1.18);
+      }
+      68% {
+        transform: scale(1.09, 0.92);
+      }
+      85% {
+        transform: scale(0.97, 1.03);
+      }
+      100% {
+        transform: scale(1, 1);
+      }
     }
 
     .brand-text {
@@ -550,6 +597,11 @@
         gap: 12px;
       }
 
+      .brand-icon-btn {
+        width: 54px;
+        height: 54px;
+      }
+
       .brand-icon {
         width: 50px;
         height: 50px;
@@ -583,7 +635,9 @@
 <body>
   <aside class="left-banner">
     <header class="brand-header">
-      <img class="brand-icon" src="icon.png" alt="" onerror="this.remove()">
+      <button class="brand-icon-btn" id="brand-icon-btn" type="button" aria-label="Tocar som meow">
+        <img class="brand-icon" id="brand-icon" src="icon.png" alt="" onerror="this.remove()">
+      </button>
       <div class="brand-text">
         <h1 class="title">Wolly †</h1>
         <p class="subtitle">Inferno.</p>
@@ -604,6 +658,51 @@
   <aside class="right-bar" aria-hidden="true"></aside>
 
   <script>
+    const MEOW_SOURCES = ['meow.mp3', 'meow.ogg', 'meow.wav'];
+    const meowAudio = new Audio();
+    meowAudio.preload = 'auto';
+    let meowSourceIndex = 0;
+
+    function applyMeowSource(index) {
+      if (index >= MEOW_SOURCES.length) return;
+      meowSourceIndex = index;
+      meowAudio.src = MEOW_SOURCES[index];
+      meowAudio.load();
+    }
+
+    meowAudio.addEventListener('error', () => {
+      if (meowSourceIndex + 1 < MEOW_SOURCES.length) {
+        applyMeowSource(meowSourceIndex + 1);
+      }
+    });
+
+    applyMeowSource(0);
+
+    function triggerBrandSquish() {
+      const icon = document.getElementById('brand-icon');
+      if (!icon) return;
+      icon.classList.remove('is-squishing');
+      void icon.offsetWidth;
+      icon.classList.add('is-squishing');
+    }
+
+    async function playMeowAudio() {
+      try {
+        meowAudio.currentTime = 0;
+        await meowAudio.play();
+      } catch (err) {
+        console.warn('[wolly] Falha ao tocar meow:', err);
+      }
+    }
+
+    const brandIconBtn = document.getElementById('brand-icon-btn');
+    if (brandIconBtn) {
+      brandIconBtn.addEventListener('click', () => {
+        triggerBrandSquish();
+        playMeowAudio();
+      });
+    }
+
     const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
     const REVEAL_STEP_MS = 100;
     const REVEAL_START_MS = 120;
