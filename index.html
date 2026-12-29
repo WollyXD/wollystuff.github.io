@@ -168,6 +168,25 @@
       pointer-events: none;
     }
 
+    /* Selo discreto UPDATED no canto superior direito, dentro do banner */
+    .updated-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 2;
+      padding: 2px 6px;
+      border: 1px solid rgba(255, 82, 82, .34);
+      background: rgba(145, 22, 22, .36);
+      color: rgba(255, 138, 138, .92);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      line-height: 1.25;
+      pointer-events: none;
+      backdrop-filter: blur(2px);
+    }
+
     .banner-copy {
       position: relative;
       display: flex;
@@ -175,7 +194,7 @@
       flex-direction: column;
       align-items: flex-start;
       justify-content: flex-start;
-      padding: 17px;
+      padding: 17px 78px 17px 17px;
       pointer-events: none;
     }
 
@@ -367,6 +386,7 @@
     const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg'];
     const REVEAL_STEP_MS = 120;
     const REVEAL_START_MS = 140;
+    const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
     function githubRepo(url) {
       const match = String(url || '').match(/github\.com\/([^/]+\/[^/?#]+)/i);
@@ -376,6 +396,67 @@
     function isImagePath(path) {
       const extension = path.split('.').pop().toLowerCase();
       return imageExtensions.includes(extension);
+    }
+
+    function isWithinLastTwoDays(dateValue) {
+      if (!dateValue) return false;
+      const timestamp = Date.parse(dateValue);
+      if (Number.isNaN(timestamp)) return false;
+      const age = Date.now() - timestamp;
+      return age >= 0 && age <= TWO_DAYS_MS;
+    }
+
+    function hasRecentDownload(item) {
+      const dates = [];
+      if (item.updated_at) dates.push(item.updated_at);
+      if (item.last_update) dates.push(item.last_update);
+      if (item.released_at) dates.push(item.released_at);
+      if (Array.isArray(item.downloads)) {
+        for (const file of item.downloads) {
+          if (file && (file.updated_at || file.date || file.released_at)) {
+            dates.push(file.updated_at || file.date || file.released_at);
+          }
+        }
+      }
+      return dates.some(isWithinLastTwoDays);
+    }
+
+    async function checkRecentRepoUpdate(repo) {
+      const releasesResponse = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`);
+      if (releasesResponse.ok) {
+        const releases = await releasesResponse.json();
+        for (const release of releases) {
+          if (isWithinLastTwoDays(release.published_at || release.created_at)) return true;
+          for (const asset of (release.assets || [])) {
+            if (isWithinLastTwoDays(asset.updated_at || asset.created_at)) return true;
+          }
+        }
+      }
+
+      const tagsResponse = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=5`);
+      if (tagsResponse.ok) {
+        const tags = await tagsResponse.json();
+        for (const tag of tags) {
+          const sha = tag.commit && tag.commit.sha;
+          if (!sha) continue;
+          const commitResponse = await fetch(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(sha)}`);
+          if (!commitResponse.ok) continue;
+          const commitData = await commitResponse.json();
+          const date = (commitData.commit && commitData.commit.committer && commitData.commit.committer.date)
+            || (commitData.commit && commitData.commit.author && commitData.commit.author.date);
+          if (isWithinLastTwoDays(date)) return true;
+        }
+      }
+
+      return false;
+    }
+
+    function attachUpdatedBadge(banner) {
+      if (banner.querySelector('.updated-badge')) return;
+      const badge = document.createElement('span');
+      badge.className = 'updated-badge';
+      badge.textContent = 'UPDATED';
+      banner.appendChild(badge);
     }
 
     async function getRepositoryImages(repo) {
@@ -554,6 +635,10 @@
           art.className = 'banner-art';
           banner.appendChild(art);
 
+          if (hasRecentDownload(item)) {
+            attachUpdatedBadge(banner);
+          }
+
           const copy = document.createElement('span');
           copy.className = 'banner-copy';
           const title = document.createElement('span');
@@ -601,6 +686,14 @@
                 iconElement.src = images.icon;
               }
             }).catch(error => console.warn(`Fallback de imagem indisponível para ${repo}`, error));
+          }
+
+          if (repo) {
+            checkRecentRepoUpdate(repo)
+              .then(isRecent => {
+                if (isRecent) attachUpdatedBadge(banner);
+              })
+              .catch(() => {});
           }
 
           banner.addEventListener('click', async () => {
