@@ -6,19 +6,20 @@
     "link": "https://github.com/kayquebrwno12-cell/waiting-room",
     "linkLabel": "Ver projeto"
   },
-  {
-    "name": "Xeque Bomb",
-    "description": "Xeque-Bomb combina o xadrez tradicional com mecânicas de minas escondidas, estratégia e multiplayer entre computadores. Jogue partidas clássicas, desafie amigos ou explore modos completamente diferentes.",
-    "link": "https://github.com/minesthhninety/XequeBomba",
-    "linkLabel": "Ver projeto"
-  },
 
   {
       "name": "Grouvi",
       "description": "Aplicativo ultra leve de APENAS chamadas de voz por IP via VPN ou Local.",
       "link": "https://github.com/minesth90/Grouvi",
       "linkLabel": "Ver projeto"
-    }
+    },
+    
+    {
+    "name": "Xeque Bomb",
+    "description": "Xeque-Bomb combina o xadrez tradicional com mecânicas de minas escondidas, estratégia e multiplayer entre computadores. Jogue partidas clássicas, desafie amigos ou explore modos completamente diferentes.",
+    "link": "https://github.com/minesthhninety/XequeBomba",
+    "linkLabel": "Ver projeto"
+  }
 ]
 
 
