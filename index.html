@@ -46,7 +46,6 @@
       background: var(--background);
     }
 
-    /* Ícone grande no canto superior esquerdo + título menor à direita */
     .brand-header {
       display: flex;
       align-items: center;
@@ -168,7 +167,6 @@
       pointer-events: none;
     }
 
-    /* Selo discreto UPDATED no canto superior direito, dentro do banner */
     .updated-badge {
       position: absolute;
       top: 10px;
@@ -187,7 +185,6 @@
       backdrop-filter: blur(2px);
     }
 
-    /* Tempo desde o último update no canto superior esquerdo, dentro do banner */
     .update-age {
       position: absolute;
       top: 9px;
@@ -245,7 +242,6 @@
       pointer-events: none;
     }
 
-    /* Painel de versões */
     .version-list {
       max-height: 0;
       overflow: hidden;
@@ -338,7 +334,6 @@
       padding: 42px;
     }
 
-    /* Sidebar direita desativada por enquanto */
     .right-bar {
       display: none;
       position: fixed;
@@ -395,7 +390,6 @@
   </aside>
 
   <main class="main-content"></main>
-
   <aside class="right-bar" aria-hidden="true"></aside>
 
   <script>
@@ -403,6 +397,7 @@
     const REVEAL_STEP_MS = 120;
     const REVEAL_START_MS = 140;
     const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+    const CACHE_TTL_MS = 15 * 60 * 1000;
 
     function githubRepo(url) {
       const match = String(url || '').match(/github\.com\/([^/]+\/[^/?#]+)/i);
@@ -420,25 +415,59 @@
       return Number.isNaN(timestamp) ? null : timestamp;
     }
 
+    function readCache(key, allowExpired = false) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        if (!allowExpired && (Date.now() - parsed.savedAt) > CACHE_TTL_MS) return null;
+        return parsed.data;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeCache(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
+      } catch (_) {}
+    }
+
+    async function fetchGithubJson(url, cacheKey) {
+      const cached = readCache(cacheKey, false);
+      if (cached !== null) return { ok: true, data: cached, fromCache: true };
+
+      const response = await fetch(url, {
+        headers: { Accept: 'application/vnd.github+json' }
+      });
+
+      if (!response.ok) {
+        const stale = readCache(cacheKey, true);
+        return {
+          ok: false,
+          status: response.status,
+          data: stale,
+          fromCache: stale !== null
+        };
+      }
+
+      const data = await response.json();
+      writeCache(cacheKey, data);
+      return { ok: true, data, fromCache: false };
+    }
+
     function getLatestItemTimestamp(item) {
-      const candidates = [
-        item.updated_at,
-        item.last_update,
-        item.released_at
-      ];
+      const candidates = [item.updated_at, item.last_update, item.released_at];
       if (Array.isArray(item.downloads)) {
         for (const file of item.downloads) {
-          if (file) {
-            candidates.push(file.updated_at, file.date, file.released_at);
-          }
+          if (file) candidates.push(file.updated_at, file.date, file.released_at);
         }
       }
       let latest = null;
       for (const value of candidates) {
         const ts = parseTimestamp(value);
-        if (ts !== null && ts <= Date.now() && (latest === null || ts > latest)) {
-          latest = ts;
-        }
+        if (ts !== null && (latest === null || ts > latest)) latest = ts;
       }
       return latest;
     }
@@ -472,48 +501,6 @@
       return `${y} ${y === 1 ? 'Year' : 'Years'}`;
     }
 
-    async function getLatestRepoUpdateTimestamp(repo) {
-      let latest = null;
-      const consider = value => {
-        const ts = parseTimestamp(value);
-        if (ts !== null && ts <= Date.now() && (latest === null || ts > latest)) {
-          latest = ts;
-        }
-      };
-
-      const releasesResponse = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`);
-      if (releasesResponse.ok) {
-        const releases = await releasesResponse.json();
-        for (const release of releases) {
-          consider(release.published_at || release.created_at);
-          for (const asset of (release.assets || [])) {
-            consider(asset.updated_at || asset.created_at);
-          }
-        }
-      }
-
-      if (latest !== null) return latest;
-
-      const tagsResponse = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=5`);
-      if (tagsResponse.ok) {
-        const tags = await tagsResponse.json();
-        for (const tag of tags) {
-          const sha = tag.commit && tag.commit.sha;
-          if (!sha) continue;
-          const commitResponse = await fetch(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(sha)}`);
-          if (!commitResponse.ok) continue;
-          const commitData = await commitResponse.json();
-          consider(
-            (commitData.commit && commitData.commit.committer && commitData.commit.committer.date)
-            || (commitData.commit && commitData.commit.author && commitData.commit.author.date)
-          );
-          if (latest !== null) break;
-        }
-      }
-
-      return latest;
-    }
-
     function attachUpdatedBadge(banner) {
       if (banner.querySelector('.updated-badge')) return;
       const badge = document.createElement('span');
@@ -526,6 +513,8 @@
       if (timestamp === null || timestamp === undefined) return;
       const label = formatRelativeAge(timestamp);
       if (!label) return;
+
+      banner.dataset.lastUpdateTs = String(timestamp);
 
       let ageEl = banner.querySelector('.update-age');
       if (!ageEl) {
@@ -542,25 +531,57 @@
       }
     }
 
-    async function getRepositoryImages(repo) {
-      const repoResponse = await fetch(`https://api.github.com/repos/${repo}`);
-      if (!repoResponse.ok) throw new Error('GitHub indisponível');
-      const repository = await repoResponse.json();
-      const branch = repository.default_branch || 'main';
-      const treeResponse = await fetch(`https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
-      if (!treeResponse.ok) throw new Error('Não foi possível consultar os arquivos do repositório');
-      const tree = await treeResponse.json();
-      const files = (tree.tree || []).filter(entry => entry.type === 'blob' && isImagePath(entry.path));
-      const banner = files.find(entry => {
-        const filename = entry.path.split('/').pop().replace(/\.[^.]+$/, '');
-        return filename.toLowerCase() === 'banner';
+    function refreshLiveUpdateAges() {
+      const now = Date.now();
+      document.querySelectorAll('.project-banner[data-last-update-ts]').forEach(banner => {
+        const ts = Number(banner.dataset.lastUpdateTs);
+        if (!Number.isFinite(ts)) return;
+        const diffMs = Math.max(0, now - ts);
+        if (diffMs >= 60 * 60 * 1000) return;
+
+        const ageEl = banner.querySelector('.update-age');
+        if (!ageEl) return;
+        const nextLabel = formatRelativeAge(ts);
+        if (nextLabel && ageEl.textContent !== nextLabel) {
+          ageEl.textContent = nextLabel;
+        }
       });
-      const icon = files.find(entry => {
-        const filename = entry.path.split('/').pop().replace(/\.[^.]+$/, '');
-        return filename.toLowerCase() === 'icon';
-      });
-      const raw = path => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}`;
-      return { banner: banner ? raw(banner.path) : null, icon: icon ? raw(icon.path) : null, ownerIcon: `https://github.com/${repo.split('/')[0]}.png` };
+    }
+
+    async function getRepositoryMeta(repo) {
+      const repoRes = await fetchGithubJson(`https://api.github.com/repos/${repo}`, `gh_repo_${repo}`);
+      const repoData = repoRes.data || {};
+      const branch = repoData.default_branch || 'main';
+
+      let banner = null;
+      let icon = null;
+      const treeRes = await fetchGithubJson(
+        `https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+        `gh_tree_${repo}_${branch}`
+      );
+      if (treeRes.ok && Array.isArray(treeRes.data?.tree)) {
+        const files = treeRes.data.tree.filter(entry => entry.type === 'blob' && isImagePath(entry.path));
+        const raw = path => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+        const bannerEntry = files.find(entry => entry.path.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase() === 'banner');
+        const iconEntry = files.find(entry => entry.path.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase() === 'icon');
+        if (bannerEntry) banner = raw(bannerEntry.path);
+        if (iconEntry) icon = raw(iconEntry.path);
+      }
+
+      let latestTs = parseTimestamp(repoData.pushed_at || repoData.updated_at);
+      const relRes = await fetchGithubJson(`https://api.github.com/repos/${repo}/releases?per_page=30`, `gh_rel_${repo}`);
+      if (Array.isArray(relRes.data)) {
+        for (const release of relRes.data) {
+          const ts = parseTimestamp(release.published_at || release.created_at);
+          if (ts !== null && (latestTs === null || ts > latestTs)) latestTs = ts;
+          for (const asset of (release.assets || [])) {
+            const aTs = parseTimestamp(asset.updated_at || asset.created_at);
+            if (aTs !== null && (latestTs === null || aTs > latestTs)) latestTs = aTs;
+          }
+        }
+      }
+
+      return { banner, icon, latestTs, releases: Array.isArray(relRes.data) ? relRes.data : null, status: relRes.status };
     }
 
     function makeStatus(text) {
@@ -573,33 +594,22 @@
     function clearRevealTimers(panel) {
       const raw = panel.dataset.revealTimers;
       if (!raw) return;
-      try {
-        JSON.parse(raw).forEach(id => clearTimeout(id));
-      } catch (_) {}
+      try { JSON.parse(raw).forEach(id => clearTimeout(id)); } catch (_) {}
       delete panel.dataset.revealTimers;
     }
 
     function resetItemsVisibility(panel) {
       clearRevealTimers(panel);
-      panel.querySelectorAll('.version-option, .version-status').forEach(el => {
-        el.classList.remove('is-visible');
-      });
+      panel.querySelectorAll('.version-option, .version-status').forEach(el => el.classList.remove('is-visible'));
     }
 
     function revealItemsOneByOne(panel) {
       resetItemsVisibility(panel);
       const items = Array.from(panel.querySelectorAll('.version-option, .version-status'));
-      const timerIds = [];
-
-      items.forEach((el, index) => {
-        const delay = REVEAL_START_MS + index * REVEAL_STEP_MS;
-        const id = setTimeout(() => {
-          if (!panel.classList.contains('open')) return;
-          el.classList.add('is-visible');
-        }, delay);
-        timerIds.push(id);
-      });
-
+      const timerIds = items.map((el, index) => setTimeout(() => {
+        if (!panel.classList.contains('open')) return;
+        el.classList.add('is-visible');
+      }, REVEAL_START_MS + index * REVEAL_STEP_MS));
       panel.dataset.revealTimers = JSON.stringify(timerIds);
     }
 
@@ -608,16 +618,13 @@
       panel.classList.remove('open');
       resetItemsVisibility(panel);
       setTimeout(() => {
-        if (!panel.classList.contains('open')) {
-          panel.hidden = true;
-        }
+        if (!panel.classList.contains('open')) panel.hidden = true;
       }, 260);
     }
 
     async function loadVersions(item, panel) {
       const token = String(Date.now() + Math.random());
       panel.dataset.loadToken = token;
-
       panel.replaceChildren(makeStatus('Buscando versões...'));
       revealItemsOneByOne(panel);
 
@@ -625,6 +632,7 @@
         const repo = githubRepo(item.github || item.link);
         const fragment = document.createDocumentFragment();
         let found = false;
+        let ghErrorStatus = null;
 
         const addVersion = (label, url, filename) => {
           const link = document.createElement('a');
@@ -638,20 +646,21 @@
         };
 
         if (repo) {
-          const releasesResponse = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`);
-          if (!releasesResponse.ok) throw new Error('Falha ao consultar versões');
-          const releases = await releasesResponse.json();
-          for (const release of releases) {
-            for (const asset of (release.assets || [])) {
-              addVersion(`${asset.name}  ·  ${release.tag_name}`, asset.browser_download_url, asset.name);
+          const relRes = await fetchGithubJson(`https://api.github.com/repos/${repo}/releases?per_page=100`, `gh_rel_${repo}`);
+          if (!relRes.ok && !Array.isArray(relRes.data)) ghErrorStatus = relRes.status;
+
+          if (Array.isArray(relRes.data)) {
+            for (const release of relRes.data) {
+              for (const asset of (release.assets || [])) {
+                addVersion(`${asset.name}  ·  ${release.tag_name}`, asset.browser_download_url, asset.name);
+              }
             }
           }
 
           if (!found) {
-            const tagsResponse = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=100`);
-            if (tagsResponse.ok) {
-              const tags = await tagsResponse.json();
-              for (const tag of tags) {
+            const tagsRes = await fetchGithubJson(`https://api.github.com/repos/${repo}/tags?per_page=50`, `gh_tags_${repo}`);
+            if (Array.isArray(tagsRes.data)) {
+              for (const tag of tagsRes.data) {
                 addVersion(`Código-fonte ZIP  ·  ${tag.name}`, `https://github.com/${repo}/archive/refs/tags/${encodeURIComponent(tag.name)}.zip`, `${tag.name}.zip`);
               }
             }
@@ -669,21 +678,20 @@
         if (panel.dataset.loadToken !== token) return;
 
         if (!found) {
-          panel.replaceChildren(makeStatus('Nenhuma versão ou arquivo disponível.'));
+          const msg = ghErrorStatus === 403
+            ? 'Limite da API do GitHub atingido (403). Aguarde alguns minutos.'
+            : 'Nenhuma versão ou arquivo disponível.';
+          panel.replaceChildren(makeStatus(msg));
         } else {
           panel.replaceChildren(fragment);
+          panel.dataset.loaded = 'true';
         }
-        panel.dataset.loaded = 'true';
 
-        if (panel.classList.contains('open')) {
-          revealItemsOneByOne(panel);
-        }
+        if (panel.classList.contains('open')) revealItemsOneByOne(panel);
       } catch (error) {
         if (panel.dataset.loadToken !== token) return;
         panel.replaceChildren(makeStatus('Não foi possível carregar as versões. Tente novamente.'));
-        if (panel.classList.contains('open')) {
-          revealItemsOneByOne(panel);
-        }
+        if (panel.classList.contains('open')) revealItemsOneByOne(panel);
         console.error(error);
       }
     }
@@ -719,9 +727,7 @@
           banner.appendChild(art);
 
           const localLatestTs = getLatestItemTimestamp(item);
-          if (localLatestTs !== null) {
-            setUpdateAge(banner, localLatestTs);
-          }
+          if (localLatestTs !== null) setUpdateAge(banner, localLatestTs);
 
           const copy = document.createElement('span');
           copy.className = 'banner-copy';
@@ -760,29 +766,21 @@
             banner.appendChild(iconElement);
           }
 
-          let imageLookup = null;
-          if (repo && !item.image) {
-            imageLookup = getRepositoryImages(repo).then(images => {
-              if (images.banner) {
-                art.style.backgroundImage = `url("${images.banner}")`;
-                if (iconElement) iconElement.remove();
-              } else if (iconElement && images.icon) {
-                iconElement.src = images.icon;
-              }
-            }).catch(error => console.warn(`Fallback de imagem indisponível para ${repo}`, error));
-          }
-
           if (repo) {
-            getLatestRepoUpdateTimestamp(repo)
-              .then(latestTs => {
-                const bestTs = localLatestTs !== null && latestTs !== null
-                  ? Math.max(localLatestTs, latestTs)
-                  : (latestTs ?? localLatestTs);
-                if (bestTs !== null) {
-                  setUpdateAge(banner, bestTs);
+            getRepositoryMeta(repo).then(meta => {
+              if (!item.image) {
+                if (meta.banner) {
+                  art.style.backgroundImage = `url("${meta.banner}")`;
+                  if (iconElement) iconElement.remove();
+                } else if (iconElement && meta.icon) {
+                  iconElement.src = meta.icon;
                 }
-              })
-              .catch(() => {});
+              }
+              const bestTs = localLatestTs !== null && meta.latestTs !== null
+                ? Math.max(localLatestTs, meta.latestTs)
+                : (meta.latestTs ?? localLatestTs);
+              if (bestTs !== null) setUpdateAge(banner, bestTs);
+            }).catch(() => {});
           }
 
           banner.addEventListener('click', async () => {
@@ -801,20 +799,15 @@
             resetItemsVisibility(panel);
             requestAnimationFrame(() => {
               panel.classList.add('open');
-              if (panel.dataset.loaded === 'true') {
-                revealItemsOneByOne(panel);
-              }
+              if (panel.dataset.loaded === 'true') revealItemsOneByOne(panel);
             });
             banner.setAttribute('aria-expanded', 'true');
 
-            if (panel.dataset.loaded !== 'true') {
-              await loadVersions(item, panel);
-            }
+            if (panel.dataset.loaded !== 'true') await loadVersions(item, panel);
           });
 
           card.append(banner, panel);
           list.appendChild(card);
-          if (imageLookup) imageLookup.catch(() => {});
         }
       } catch (error) {
         list.replaceChildren(makeStatus('Não foi possível carregar a lista. Confira o arquivo list.json.'));
@@ -824,6 +817,7 @@
     }
 
     loadContent();
+    setInterval(refreshLiveUpdateAges, 1000);
   </script>
 </body>
 </html>
